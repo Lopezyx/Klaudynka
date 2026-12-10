@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Klaudynka</title>
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#b8f5d0">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<style>
+:root{color-scheme:light dark}
+body{margin:0;font:16px/1.5 system-ui,sans-serif;background:light-dark(#fff,#0c0c0c);color:light-dark(#0c0c0c,#f2f2f2)}
+#boot{min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;padding:24px;text-align:center}
+#boot img{width:96px;height:96px}
+#boot input{font-size:16px;min-height:48px;border-radius:24px;border:2px solid #888;padding:0 16px;width:min(320px,90vw)}
+#boot button{min-height:48px;padding:0 24px;border-radius:24px;border:0;background:#0c0c0c;color:#b8f5d0;font-weight:700}
+</style>
+</head>
+<body>
+<div id="boot"><img src="icon-192.png" alt=""><div id="bmsg">Ładuję Maszynkę Klaudynkę…</div></div>
+<script>
+(function () {
+  // Skorupka aplikacji: sama treść tablicy przychodzi z serwera n8n Przemka.
+  // Klucz dostępu NIE jest zapisany w tym pliku – telefon zapamiętuje go przy pierwszym otwarciu.
+  var SERWER = 'https://n8n-ibir.srv2175547.hstgr.cloud';
+  var boot = document.getElementById('boot'), bmsg = document.getElementById('bmsg');
+  var k = null;
+  try {
+    var m = location.hash.match(/k=([a-z0-9]+)/i);
+    if (m) { localStorage.setItem('kl_key', m[1]); history.replaceState(null, '', location.pathname + location.search); }
+    k = localStorage.getItem('kl_key');
+  } catch (e) {}
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(function () {});
+
+  function askKey(text) {
+    bmsg.textContent = text || 'Wklej klucz dostępu do swojej tablicy.';
+    var f = document.createElement('form');
+    f.innerHTML = '<input id="kk" placeholder="klucz dostępu" autocomplete="off"> <button>Otwórz</button>';
+    f.onsubmit = function (e) { e.preventDefault(); var v = document.getElementById('kk').value.trim(); if (!v) return; try { localStorage.setItem('kl_key', v); } catch (x) {} location.reload(); };
+    boot.appendChild(f);
+  }
+  if (!k) { askKey(); return; }
+
+  var url = SERWER + '/webhook/klaudynka-' + encodeURIComponent(k) + '/app' + location.search;
+  fetch(url, { cache: 'no-store' }).then(function (r) {
+    if (!r.ok) throw new Error('status ' + r.status);
+    return r.text();
+  }).then(function (html) {
+    var doc = new DOMParser().parseFromString(html, 'text/html');
+    doc.querySelectorAll('head style').forEach(function (s) { document.head.appendChild(s.cloneNode(true)); });
+    document.title = doc.title || 'Klaudynka';
+    var scripts = [];
+    doc.body.querySelectorAll('script').forEach(function (s) { scripts.push(s.textContent); s.remove(); });
+    document.body.innerHTML = doc.body.innerHTML;
+    scripts.forEach(function (code) { var s = document.createElement('script'); s.textContent = code; document.body.appendChild(s); });
+  }).catch(function (e) {
+    if (String(e).indexOf('404') >= 0) { try { localStorage.removeItem('kl_key'); } catch (x) {} askKey('Ten klucz nie pasuje. Wklej poprawny klucz dostępu.'); }
+    else { bmsg.textContent = 'Nie mogę połączyć się z serwerem. Sprawdź internet i spróbuj za chwilę.'; setTimeout(function () { location.reload(); }, 30000); }
+  });
+})();
+</script>
+</body>
+</html>
